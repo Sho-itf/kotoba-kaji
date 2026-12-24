@@ -15,6 +15,11 @@
   --accent-fill: #cf3f26;   /* 朱の塗り(段の印)。白い字を乗せる */
   --on-accent: #ffffff;
   --tint: #3a1c17;          /* ミスのときの薄い朱 */
+  /* 鉄の熱:一本が続くほど、暗い赤 → 朱 → 橙 → 明るい黄 */
+  --heat-1: #a8402c;
+  --heat-2: #e2492d;
+  --heat-3: #f08a3c;
+  --heat-4: #f7cf72;
   /* 線の太さ */
   --line: 1px;
   --line-accent: 2px;
@@ -51,6 +56,9 @@ button { font: inherit; color: inherit; }
 .brand .vline { width: var(--line); height: 26px; background: var(--faint); }
 .brand .name { font-family: var(--mincho); font-size: 1.25rem; letter-spacing: var(--track-title); }
 .bar .grow { flex: 1; }
+.sound { margin-right: 28px; padding: 4px 8px; border: 0; background: none; font-size: 0.85rem; color: var(--muted); letter-spacing: var(--track-label); cursor: pointer; }
+.sound:last-child { margin-right: 0; }
+.sound:hover { color: var(--fg); }
 .timer { font-family: var(--mincho); display: flex; align-items: baseline; gap: 10px; }
 .timer .lbl { font-size: 0.95rem; color: var(--muted); letter-spacing: var(--track-label); }
 .timer .num { font-size: 2.8rem; line-height: 1; letter-spacing: 0.04em; }
@@ -80,6 +88,14 @@ button { font: inherit; color: inherit; }
 .standing { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 30px; font-size: 0.9rem; color: var(--muted); }
 .standing .item { display: flex; align-items: center; gap: 10px; }
 .standing .num { font-family: var(--mincho); font-size: 1.3rem; color: var(--fg); }
+/* 直近のスコアの線 */
+.trend { display: flex; align-items: center; gap: 18px; font-size: 0.85rem; color: var(--muted); }
+.trend svg { width: 360px; height: 52px; }
+.trend polyline { fill: none; stroke: var(--rule-strong); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend circle { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
+.trend .lbl { min-width: 6.5em; text-align: right; }
+.trend .now { min-width: 6.5em; display: flex; flex-direction: column; line-height: 1.4; }
+.trend .num { font-family: var(--mincho); font-size: 1.15rem; color: var(--fg); }
 .howto { margin: 0; text-align: center; font-size: 0.85rem; color: var(--muted); letter-spacing: var(--track-label); }
 .howto p { margin: 0; }
 .touch-note { margin: 0; max-width: 560px; padding: 2px 0 2px 12px; border-left: var(--line-accent) solid var(--accent); font-size: 0.85rem; color: var(--muted); }
@@ -91,9 +107,11 @@ button { font: inherit; color: inherit; }
 
 /* ---- 稽古中 ---- */
 .play-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px 48px 100px; gap: 0; }
-.ippon-row { height: 34px; display: flex; align-items: center; gap: 18px; color: var(--accent-text); font-family: var(--mincho); letter-spacing: 0.5em; margin-bottom: 16px; opacity: 0; }
+.ippon-row { height: 34px; display: flex; align-items: center; gap: 18px; color: var(--accent-text); font-family: var(--mincho); letter-spacing: 0.5em; margin-bottom: 16px; opacity: 0; transition: opacity 0.25s; }
 .ippon-row::before, .ippon-row::after { content: ""; width: 56px; height: var(--line); background: var(--accent); }
-.ippon-row.show { opacity: 1; }
+/* 続いているあいだは薄く残し、取った瞬間だけはっきり出す */
+.ippon-row.on { opacity: 0.7; }
+.ippon-row.on.show { opacity: 1; }
 .sentence { margin: 0 0 26px; font-family: var(--mincho); font-size: clamp(1.9rem, 3.4vw, 2.7rem); letter-spacing: var(--track-sentence); text-align: center; line-height: 2.1; overflow-wrap: anywhere; }
 .sentence mark { background: none; color: var(--accent-text); text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: var(--line-accent); text-underline-offset: 0.3em; }
 /* ふりがな:明朝で小さく、控えめな色。打ち終えたら、さらに暗くする */
@@ -109,6 +127,17 @@ button { font: inherit; color: inherit; }
 .field .typed { color: var(--fg); }
 .field .caret { display: inline-block; width: 2px; height: 1.4em; background: var(--fg); margin: 0 1px; vertical-align: middle; }
 .field .rest { color: var(--muted); }
+/* 鉄の熱:枠・打った字・カーソルの色を変える(光沢は使わない) */
+.stage { --heat: var(--fg); }
+.stage[data-heat="1"] { --heat: var(--heat-1); }
+.stage[data-heat="2"] { --heat: var(--heat-2); }
+.stage[data-heat="3"] { --heat: var(--heat-3); }
+.stage[data-heat="4"] { --heat: var(--heat-4); }
+.field { transition: border-color 0.3s; }
+.stage[data-heat]:not([data-heat="0"]) .field { border-color: var(--heat); outline: 1px solid var(--heat); }
+.stage[data-heat]:not([data-heat="0"]) .caret { background: var(--heat); }
+.stage[data-heat="3"] .field .typed, .stage[data-heat="4"] .field .typed { color: var(--heat); }
+.spark { position: absolute; width: 22px; height: 2px; background: var(--accent-text); transform-origin: 0 50%; pointer-events: none; }
 .miss .field { border-color: var(--accent); background: var(--tint); }
 .prev { min-height: 1.7em; margin: 34px 0 0; font-size: 0.85rem; color: var(--muted); text-align: center; letter-spacing: var(--track-label); }
 .notice { min-height: 1.7em; margin: 14px 0 0; font-size: 0.85rem; color: var(--accent-text); text-align: center; }
@@ -123,22 +152,41 @@ button { font: inherit; color: inherit; }
 .heading::before, .heading::after { content: ""; flex: 1; height: var(--line); background: var(--rule); }
 .heading span { padding: 0 6px; }
 .result-main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 10px 40px 56px; }
-.cols { display: grid; grid-template-columns: minmax(300px, 380px) 1px minmax(240px, 300px); gap: 0 56px; margin: 28px 0 30px; align-items: start; }
+.cols { display: grid; grid-template-columns: minmax(300px, 370px) 1px minmax(320px, 480px); gap: 0 56px; margin: 28px 0 30px; align-items: start; }
 .cols .divider { align-self: stretch; background: var(--rule); }
 .score-line { display: flex; align-items: center; gap: 22px; margin-bottom: 8px; }
 .score-line .lbl { align-self: flex-start; font-size: 0.85rem; color: var(--muted); letter-spacing: var(--track-label); }
 .score-line .score { font-family: var(--mincho); font-size: 4.4rem; line-height: 1.1; }
+/* 位が上がった回は、印を大きくして、判を押すように出す */
+.rank { display: flex; align-items: center; gap: 14px; }
+.rank.up .seal { font-size: 1.9rem; line-height: 1.6; animation: stamp 0.28s ease-out; }
+.up-note { display: flex; flex-direction: column; font-size: 0.8rem; line-height: 1.5; color: var(--muted); white-space: nowrap; }
+.up-note b { font-family: var(--mincho); font-size: 1.15rem; font-weight: 400; letter-spacing: 0.2em; color: var(--accent-text); }
+@keyframes stamp { from { transform: scale(1.7); opacity: 0; } }
 .stats { margin: 14px 0 0; padding: 0; border-top: var(--line) solid var(--rule); }
 .stats .row { display: flex; justify-content: space-between; gap: 16px; padding: 7px 2px; border-bottom: var(--line) solid var(--rule); font-size: 0.9rem; }
 .stats dt { color: var(--muted); }
 .stats dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.note.good { color: var(--fg); }
 .note { margin: 16px 0 0; padding: 2px 0 2px 12px; border-left: var(--line-accent) solid var(--accent); font-size: 0.85rem; color: var(--muted); letter-spacing: 0.02em; }
-.misses h3 { margin: 0; padding: 0 0 6px; font-size: 0.9rem; font-weight: 400; color: var(--muted); letter-spacing: var(--track-label); border-bottom: var(--line) solid var(--rule); }
-.misses ol { margin: 12px 0 0; padding: 0; list-style: none; font-family: var(--mincho); }
-.misses li { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; letter-spacing: 0.08em; }
-.misses li .n { width: 1.2em; color: var(--muted); }
+/* 右の列:打った語(長いときは中だけ送る)と、ミスの多いキー */
+.review { min-width: 0; }
+.review h2 { margin: 0; padding: 0 0 6px; font-size: 0.9rem; font-weight: 400; color: var(--muted); letter-spacing: var(--track-label); border-bottom: var(--line) solid var(--rule); }
+.review ol { margin: 0; padding: 0; list-style: none; }
+.review .none { margin: 12px 0 0; font-size: 0.9rem; color: var(--muted); }
+.review h2:not(:first-child) { margin-top: 22px; }
+.words { max-height: 300px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
+.words:focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }
+.words li { padding: 7px 10px 8px 2px; border-bottom: var(--line) solid var(--rule); }
+.words .word { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.words .w { font-family: var(--mincho); font-size: 1.1rem; letter-spacing: 0.08em; }
+.words .r { font-size: 0.75rem; color: var(--muted); }
+.words .mark { margin-left: auto; font-size: 0.75rem; color: var(--accent-text); }
+.words p { margin: 0; font-size: 0.85rem; line-height: 1.6; color: var(--muted); }
+.review .misses { display: flex; flex-wrap: wrap; gap: 4px 26px; padding-top: 10px; font-family: var(--mincho); font-size: 0.95rem; }
+.misses li { display: flex; align-items: baseline; gap: 8px; }
 .misses code { font-family: var(--mono); }
-.misses .times { margin-left: auto; font-variant-numeric: tabular-nums; }
+.misses .times { font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .result-main .howto { margin-top: 18px; }
 
@@ -150,6 +198,8 @@ button { font: inherit; color: inherit; }
   .result-main { padding-bottom: 12px; }
   .cols { margin: 16px 0 18px; }
   .score-line .score { font-size: 3.4rem; }
+  .words { max-height: 270px; }
+  .review h2:not(:first-child) { margin-top: 14px; }
   .stats { margin-top: 8px; }
   .stats .row { padding: 4px 2px; }
   .note { margin-top: 10px; }
@@ -181,6 +231,6 @@ button:focus-visible { outline: 1px solid var(--fg); outline-offset: 2px; }
 
 /* 動きを減らす設定:ふわっと変わる動き(transition)だけをやめる。ミスの塗りなど色の変化はそのまま出す。 */
 @media (prefers-reduced-motion: reduce) {
-  .ippon-row, .timer .bonus { transition: none; }
+  .ippon-row, .timer .bonus, .field { transition: none; }
+  .rank.up .seal { animation: none; }
 }
-.misses .none { margin: 12px 0 0; font-size: 0.9rem; color: var(--muted); }

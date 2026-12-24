@@ -26,15 +26,16 @@ export function rankSeal(name: string, dan: boolean): HTMLElement {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+export function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string>, ...children: Node[]): SVGElementTagNameMap[K] {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+}
+
 /** 単純な線のアイコンを作る(path だけの SVG) */
 function icon(viewBox: string, d: string): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", viewBox);
-  svg.setAttribute("aria-hidden", "true");
-  const path = document.createElementNS(SVG_NS, "path");
-  path.setAttribute("d", d);
-  svg.append(path);
-  return svg;
+  return svgEl("svg", { viewBox, "aria-hidden": "true" }, svgEl("path", { d }));
 }
 
 /** 金床のアイコン */
