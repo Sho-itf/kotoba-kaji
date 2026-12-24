@@ -19,10 +19,17 @@ export function accuracyShortfallNote(run: RunLike): string | null {
   return `スコアは${byScore.name}に届いています。正確さ ${formatAccuracy(tenths)}%(${byScore.name}は ${ruleAccuracyText(byScore)}% 以上)`;
 }
 
-/** 位が上がったときの知らせ(名乗る位で比べる)。上がっていなければ null。 */
-export function rankUpNote(before: Rank, after: Rank): string | null {
+/** 位が上がったときの見出し(名乗る位で比べる)。段に上がれば「昇段」、級なら「昇級」。上がっていなければ null。 */
+export function rankUpLabel(before: Rank, after: Rank): string | null {
   if (rankIndex(after) <= rankIndex(before)) return null;
-  return `位が上がりました:${before.name} → ${after.name}`;
+  return after.dan ? "昇段" : "昇級";
+}
+
+/** ベストを更新したときの知らせ。更新していなければ null。previous は、この回の前のベスト。 */
+export function newBestNote(score: number, previous: number | null): string | null {
+  if (score <= 0) return null;
+  if (previous === null) return "はじめての記録です。";
+  return score > previous ? `ベストを ${score - previous} 更新しました。` : null;
 }
 
 /** 待機の画面の、次の位までの目安。いちばん上なら null。 */

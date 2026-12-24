@@ -32,6 +32,8 @@ export class Practice {
   private readonly durationMs: number;
   /** 一本の連続の数(ミスのある文で終わると 0 に戻る) */
   private _streak = 0;
+  /** この回でいちばん長かった連続 */
+  private _bestStreak = 0;
   /** 一本で延びた時間の合計(ミリ秒) */
   private _bonusMs = 0;
 
@@ -48,6 +50,15 @@ export class Practice {
   /** 一本で延びた時間の合計(ミリ秒) */
   get bonusMs(): number {
     return this._bonusMs;
+  }
+
+  /** 画面に出す連続の数。今の文でミスしたら、打ち終える前でも 0(もう一本にならないため)。 */
+  get streak(): number {
+    return this.keiko.missed ? 0 : this._streak;
+  }
+
+  get bestStreak(): number {
+    return this._bestStreak;
   }
 
   /** 今の稽古の長さ(最初の長さ+延びた分) */
@@ -93,6 +104,7 @@ export class Practice {
           if (finished.ippon) {
             bonusMs = ipponBonusMs(this._streak);
             this._bonusMs += bonusMs;
+            this._bestStreak = Math.max(this._bestStreak, this._streak);
           }
         }
         return { type: "progress", preventDefault, finished, bonusMs };

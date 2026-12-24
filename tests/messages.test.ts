@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accuracyShortfallNote, nextRankNote, rankUpNote } from "../src/game/messages.ts";
+import { accuracyShortfallNote, newBestNote, nextRankNote, rankUpLabel } from "../src/game/messages.ts";
 import { RANKS, rankByName } from "../src/game/ranks.ts";
 
 const rank = (name: string) => rankByName(name)!;
@@ -37,9 +37,20 @@ describe("結果の画面:正確さが足りなかったときの知らせ", () 
 
 describe("位が上がった知らせ", () => {
   it("名乗る位で比べる", () => {
-    expect(rankUpNote(rank("十級"), rank("九級"))).toBe("位が上がりました:十級 → 九級");
-    expect(rankUpNote(rank("三段"), rank("三段"))).toBeNull();
-    expect(rankUpNote(rank("三段"), rank("一級"))).toBeNull();
+    expect(rankUpLabel(rank("十級"), rank("九級"))).toBe("昇級");
+    expect(rankUpLabel(rank("一級"), rank("初段"))).toBe("昇段");
+    expect(rankUpLabel(rank("三段"), rank("三段"))).toBeNull();
+    expect(rankUpLabel(rank("三段"), rank("一級"))).toBeNull();
+  });
+});
+
+describe("ベストの知らせ", () => {
+  it("初めて・更新・同じ・届かない・0 点", () => {
+    expect(newBestNote(100, null)).toBe("はじめての記録です。");
+    expect(newBestNote(120, 100)).toBe("ベストを 20 更新しました。");
+    expect(newBestNote(100, 100)).toBeNull();
+    expect(newBestNote(90, 100)).toBeNull();
+    expect(newBestNote(0, null)).toBeNull();
   });
 });
 

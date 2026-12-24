@@ -38,11 +38,9 @@ export class Keiko {
   private sentenceMisses = 0;
   private keystrokes = 0;
   private misses = 0;
-  private finishedCount = 0;
   private ippon = 0;
   private readonly missKeys = new Map<string, number>();
-  /** 直前に打ち終えた文 */
-  previous: FinishedSentence | null = null;
+  private readonly _finished: FinishedSentence[] = [];
 
   constructor(sentences: readonly Sentence[], rng: Rng = Math.random) {
     this.deck = new Deck(sentences, rng);
@@ -52,6 +50,21 @@ export class Keiko {
   /** 今のお題 */
   get sentence(): Sentence {
     return this._sentence;
+  }
+
+  /** 打ち終えた文(打った順) */
+  get finished(): readonly FinishedSentence[] {
+    return this._finished;
+  }
+
+  /** 直前に打ち終えた文 */
+  get previous(): FinishedSentence | null {
+    return this._finished[this._finished.length - 1] ?? null;
+  }
+
+  /** 今の文で、もうミスしたか(一本にならない) */
+  get missed(): boolean {
+    return this.sentenceMisses > 0;
   }
 
   /** 今のお題の判定 */
@@ -76,9 +89,8 @@ export class Keiko {
     this.keystrokes++;
     if (result === "complete") {
       const finished = { sentence: this._sentence, ippon: this.sentenceMisses === 0 };
-      this.finishedCount++;
       if (finished.ippon) this.ippon++;
-      this.previous = finished;
+      this._finished.push(finished);
       this.advance();
       return { result, finished };
     }
@@ -93,7 +105,7 @@ export class Keiko {
       misses: this.misses,
       accuracy,
       score,
-      sentences: this.finishedCount,
+      sentences: this._finished.length,
       ippon: this.ippon,
       missKeys: Object.fromEntries(this.missKeys),
     };

@@ -6,14 +6,19 @@ import { highlightRange } from "../game/highlight.ts";
 import { decideMenuKey, type KeyInfo } from "../game/input.ts";
 import { Keiko, type RunResult } from "../game/keiko.ts";
 import { Practice, type PracticeEvent } from "../game/practice.ts";
-import { accuracyShortfallNote, nextRankNote, rankUpNote } from "../game/messages.ts";
+import { heatLevel, streakLabel } from "../game/heat.ts";
+import { accuracyShortfallNote, newBestNote, nextRankNote, rankUpLabel } from "../game/messages.ts";
 import { accuracyTenths, formatAccuracy, type Rank } from "../game/ranks.ts";
+import { reviewWords, type ReviewWord } from "../game/review.ts";
 import { formatTenths, keysPerSecondTenths, topMisses } from "../game/score.ts";
 import { loadSentences, type Sentence } from "../game/sentences.ts";
 import { claimedRank, parseRecord, serializeRecord, type RecordData, type Run } from "../storage/record.ts";
 import { commitRun, getLocalStorage, loadRecord, saveRecord, type KeyValueStore } from "../storage/store.ts";
 import { isTouchOnly } from "./device.ts";
 import { ctaButton, el, rankSeal, siteBar, stage } from "./dom.ts";
+import { Sound } from "./sound.ts";
+import { throwSparks } from "./sparks.ts";
+import { scoreTrend } from "./trend.ts";
 
 /** ミリ秒を「8.5」「1」のように秒で表す */
 function formatSeconds(ms: number): string {
@@ -50,6 +55,7 @@ interface PlayView {
   kanaRest: HTMLElement;
   romajiTyped: HTMLElement;
   romajiRest: HTMLElement;
+  caret: HTMLElement;
   notice: HTMLElement;
   ippon: HTMLElement;
   bonus: HTMLElement;
@@ -70,6 +76,25 @@ export function startApp(root: HTMLElement): void {
   let message = loaded.broken ? "前の記録を読めませんでした。新しい記録で始めます。" : "";
   let saveFailed = false;
   const touchOnly = isTouchOnly(typeof window.matchMedia === "function" ? window.matchMedia.bind(window) : undefined);
+
+  const sound = new Sound(store);
+
+  /** 上の帯の、音の切り替え */
+  function soundButton(): HTMLButtonElement {
+    const button = el("button", { class: "sound", attrs: { type: "button" } });
+    const update = () => {
+      button.textContent = sound.on ? "音 入" : "音 切";
+      button.title = sound.on ? "音を切る" : "音を入れる";
+    };
+    button.addEventListener("click", (e) => {
+      sound.toggle();
+      update();
+      // 押したあとの Enter・Space が、このボタンでなく稽古に効くようにする(キーボードで押したときは残す)
+      if (e.detail > 0 || screen === "play") button.blur();
+    });
+    update();
+    return button;
+  }
 
   const show = (...nodes: Node[]) => root.replaceChildren(...nodes);
 
@@ -95,7 +120,7 @@ export function startApp(root: HTMLElement): void {
     importBtn.addEventListener("click", () => fileInput.click());
 
     show(
-      stage({ bar: siteBar() },
+      stage({ bar: siteBar(soundButton()) },
         el("main", { class: "idle-main" },
           start,
           el("div", { class: "links" }, exportBtn, el("span", { class: "vline" }), importBtn, fileInput),
@@ -104,6 +129,7 @@ export function startApp(root: HTMLElement): void {
             el("span", { class: "item" }, "ベスト ", el("span", { class: "num", text: record.best ? String(record.best.score) : "―" })),
             nextNote ? el("span", { class: "item", text: nextNote }) : el("span"),
           ),
+          scoreTrend(record.history) ?? el("span"),
           touchOnly ? el("p", { class: "touch-note", text: "キーボードのある端末で稽古してください。" }) : el("span"),
           el("div", { class: "howto" },
             el("p", { text: "Enter か Space で稽古を始める ・ Esc で中断(中断した回は記録しない)" }),
@@ -159,6 +185,7 @@ export function startApp(root: HTMLElement): void {
   function startPlay(): void {
     if (sentences.length === 0) return;
     stopPlay();
+    sound.prepare();
     screen = "play";
     const practice = new Practice(new Keiko(sentences), performance.now(), DURATION_MS);
     const view = buildPlayView();
@@ -192,17 +219,18 @@ export function startApp(root: HTMLElement): void {
     const romajiTyped = el("span", { class: "typed" });
     const romajiRest = el("span", { class: "rest" });
     const notice = el("p", { class: "notice", attrs: { role: "alert" } });
-    const ippon = el("div", { class: "ippon-row", text: "一本", attrs: { "aria-live": "polite" } });
+    const ippon = el("div", { class: "ippon-row", attrs: { "aria-live": "polite" } });
     const prev = el("p", { class: "prev" });
+    const caret = el("span", { class: "caret" });
     const timer = el("div", { class: "timer" },
       el("span", { class: "lbl", text: "残り" }), timeText, el("span", { class: "unit", text: "秒" }), bonus);
-    const rootNode = stage({ dim: true, bar: siteBar(timer) },
+    const rootNode = stage({ dim: true, bar: siteBar(soundButton(), timer) },
       el("main", { class: "play-main" },
         ippon,
         sentence,
         kana,
         el("div", { class: "field", attrs: { "aria-hidden": "true" } },
-          el("p", { class: "line" }, romajiTyped, el("span", { class: "caret" }), romajiRest)),
+          el("p", { class: "line" }, romajiTyped, caret, romajiRest)),
         notice,
         prev,
         el("p", { class: "hint", text: "Esc で中断" }),
@@ -211,7 +239,7 @@ export function startApp(root: HTMLElement): void {
     );
     return {
       root: rootNode,
-      parts: { timeText, barFill, barExtra, card: rootNode, sentence, kana, rubies: [], kanaDone, kanaRest, romajiTyped, romajiRest, notice, ippon, bonus, prev, missTimer: 0, ipponTimer: 0, bonusTimer: 0 },
+      parts: { timeText, barFill, barExtra, card: rootNode, sentence, kana, rubies: [], kanaDone, kanaRest, romajiTyped, romajiRest, caret, notice, ippon, bonus, prev, missTimer: 0, ipponTimer: 0, bonusTimer: 0 },
     };
   }
 
@@ -269,6 +297,15 @@ export function startApp(root: HTMLElement): void {
     v.romajiRest.textContent = typer.remaining;
   }
 
+  /** 一本の連続の数と、鉄の熱(枠とローマ字の色) */
+  function updateStreak(state: PlayState): void {
+    const { streak } = state.practice;
+    const v = state.view;
+    v.card.dataset.heat = String(heatLevel(streak));
+    v.ippon.textContent = streakLabel(streak);
+    v.ippon.classList.toggle("on", streak > 0);
+  }
+
   function updateTime(state: PlayState): void {
     const left = state.practice.remaining(performance.now());
     state.view.timeText.textContent = String(Math.ceil(left / 1000));
@@ -297,7 +334,16 @@ export function startApp(root: HTMLElement): void {
     const done = commitRun(store, record, entry, run.missKeys);
     record = done.record;
     saveFailed = !done.saved;
-    renderResult(run, state.practice.bonusMs, state.practice.totalMs, done.newBest, claimedRank(done.previous), claimedRank(record));
+    renderResult({
+      run,
+      words: reviewWords(state.practice.keiko.finished),
+      bonusMs: state.practice.bonusMs,
+      totalMs: state.practice.totalMs,
+      bestStreak: state.practice.bestStreak,
+      previousBest: done.previous.best?.score ?? null,
+      rankBefore: claimedRank(done.previous),
+      rankAfter: claimedRank(record),
+    });
   }
 
   function onPlayKey(e: KeyboardEvent): void {
@@ -321,6 +367,7 @@ export function startApp(root: HTMLElement): void {
         return;
       case "miss":
         v.notice.textContent = "";
+        updateStreak(state);
         v.card.classList.add("miss");
         window.clearTimeout(v.missTimer);
         v.missTimer = window.setTimeout(() => v.card.classList.remove("miss"), 160);
@@ -328,7 +375,12 @@ export function startApp(root: HTMLElement): void {
       case "progress":
         v.notice.textContent = "";
         if (ev.finished) {
+          updateStreak(state);
           if (ev.finished.ippon) {
+            const heat = heatLevel(state.practice.streak);
+            sound.ippon(heat);
+            // 次の文に替える前の、打っていた場所から散らす
+            throwSparks(v.card, v.caret.getBoundingClientRect(), heat);
             v.ippon.classList.add("show");
             if (ev.bonusMs) {
               v.bonus.textContent = `+${formatSeconds(ev.bonusMs)} 秒`;
@@ -340,8 +392,10 @@ export function startApp(root: HTMLElement): void {
             window.clearTimeout(v.ipponTimer);
             v.ipponTimer = window.setTimeout(() => v.ippon.classList.remove("show"), 900);
           }
+          else sound.key();
           setSentence(state);
         } else {
+          sound.key();
           updateTyping(state);
         }
         return;
@@ -349,16 +403,40 @@ export function startApp(root: HTMLElement): void {
   }
 
   // ---------- 結果の画面 ----------
-  function renderResult(run: RunResult, bonusMs: number, totalMs: number, newBest: boolean, rankBefore: Rank, rankAfter: Rank): void {
+  interface ResultView {
+    run: RunResult;
+    words: ReviewWord[];
+    bonusMs: number;
+    totalMs: number;
+    bestStreak: number;
+    /** この回の前のベスト */
+    previousBest: number | null;
+    rankBefore: Rank;
+    rankAfter: Rank;
+  }
+
+  /** 打った語と意味の一覧。長いときは、この中だけを送る。 */
+  function wordList(words: ReviewWord[]): HTMLElement {
+    if (words.length === 0) return el("p", { class: "none", text: "打ち終えた文はありませんでした。" });
+    return el("ol", { class: "words", attrs: { tabindex: "0", "aria-label": "今回打った語" } },
+      ...words.map((w) => el("li", { class: w.missed ? "missed" : "" },
+        el("div", { class: "word" },
+          el("span", { class: "w", text: w.word }),
+          el("span", { class: "r", text: w.reading }),
+          ...(w.missed ? [el("span", { class: "mark", text: "ミス" })] : [])),
+        el("p", { text: w.meaning }))));
+  }
+
+  function renderResult({ run, words, bonusMs, totalMs, bestStreak, previousBest, rankBefore, rankAfter }: ResultView): void {
     screen = "result";
     resultShownAt = performance.now();
     const misses = topMisses(run.missKeys, TOP_MISSES);
     const row = (label: string, value: string) => el("div", { class: "row" }, el("dt", { text: label }), el("dd", { text: value }));
 
     const notes: Node[] = [];
-    if (newBest) notes.push(el("p", { class: "note", text: "ベストを更新しました。" }));
-    const up = rankUpNote(rankBefore, rankAfter);
-    if (up) notes.push(el("p", { class: "note", text: up }));
+    const best = newBestNote(run.score, previousBest);
+    if (best) notes.push(el("p", { class: "note good", text: best }));
+    const up = rankUpLabel(rankBefore, rankAfter);
     const shortfall = accuracyShortfallNote(run);
     if (shortfall) notes.push(el("p", { class: "note", text: shortfall }));
     if (saveFailed) notes.push(el("p", { class: "note", text: "この環境では記録を保存できませんでした。" }));
@@ -367,7 +445,7 @@ export function startApp(root: HTMLElement): void {
     again.addEventListener("click", startPlay);
 
     show(
-      stage({ dim: true, bar: siteBar() },
+      stage({ dim: true, bar: siteBar(soundButton()) },
         el("main", { class: "result-main" },
           el("h1", { class: "heading" }, el("span", { text: "稽古の結果" })),
           el("div", { class: "cols" },
@@ -375,7 +453,9 @@ export function startApp(root: HTMLElement): void {
               el("div", { class: "score-line" },
                 el("span", { class: "lbl", text: "スコア" }),
                 el("span", { class: "score", text: String(run.score) }),
-                rankSeal(rankAfter.name, rankAfter.dan),
+                el("div", { class: up ? "rank up" : "rank" },
+                  rankSeal(rankAfter.name, rankAfter.dan),
+                  ...(up ? [el("span", { class: "up-note" }, el("b", { text: up }), el("span", { text: `${rankBefore.name}から` }))] : [])),
               ),
               el("dl", { class: "stats" },
                 row("打鍵数", String(run.keystrokes)),
@@ -383,19 +463,20 @@ export function startApp(root: HTMLElement): void {
                 ...(bonusMs > 0 ? [row("延びた時間", `${formatSeconds(bonusMs)} 秒`)] : []),
                 row("正確さ", `${formatAccuracy(accuracyTenths(run.keystrokes, run.misses))} %`),
                 row("打てた文", `${run.sentences} 文`),
-                row("一本", `${run.ippon} 本`),
+                row("一本", bestStreak > 1 ? `${run.ippon} 本(最長 ${bestStreak} 本続き)` : `${run.ippon} 本`),
                 row("ミス", `${run.misses} 回`),
-                row("ベスト", record.best ? String(record.best.score) : "―"),
+                ...(previousBest !== null ? [row(best ? "前のベスト" : "ベスト", String(previousBest))] : []),
               ),
               ...notes,
             ),
             el("div", { class: "divider" }),
-            el("section", { class: "misses" },
-              el("h3", { text: "ミスの多いキー" }),
+            el("section", { class: "review" },
+              el("h2", { text: `今回打った語${words.length > 0 ? `(${words.length} 語)` : ""}` }),
+              wordList(words),
+              el("h2", { text: "ミスの多いキー" }),
               misses.length === 0
                 ? el("p", { class: "none", text: "ミスはありませんでした。" })
-                : el("ol", {}, ...misses.map((m, i) => el("li", {},
-                    el("span", { class: "n", text: `${i + 1}.` }),
+                : el("ol", { class: "misses" }, ...misses.map((m) => el("li", {},
                     el("span", {}, `「${m.kana}」の `, el("code", { text: m.key })),
                     el("span", { class: "times", text: `${m.count} 回` })))),
             ),
